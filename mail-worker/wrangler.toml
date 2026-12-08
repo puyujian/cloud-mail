@@ -6,14 +6,14 @@ keep_vars = true
 [observability]
 enabled = true
 
-#[[d1_databases]]
-#binding = "db"			# D1 binding name; do not change
-#database_name = ""		# D1 database name
-#database_id = ""		# D1 database id
+[[d1_databases]]
+binding = "db"			# D1 binding name; do not change
+database_name = "cloud-email"		# D1 database name
+database_id = "53eee143-4738-48a5-8fc7-35f541de454c"		# D1 database id
 
-#[[kv_namespaces]]
-#binding = "kv"			# KV binding name; do not change
-#id = ""					# KV namespace id
+[[kv_namespaces]]
+binding = "kv"			# KV binding name; do not change
+id = "108f4b68869a4d00b39e764a68644b66"					# KV namespace id
 
 #[[r2_buckets]]
 #binding = "r2"			# R2 binding name; do not change
@@ -54,6 +54,7 @@ new_sqlite_classes = ["MailHub"]
 #admin = ""					# Admin email, e.g. admin@example.com
 #password = ""				# Admin password; used on init if the admin user does not exist
 #jwt_secret = ""			# JWT secret; any random string
+custom_resend_url = "https://hwmail.yujian.de"	# 自建 Resend 兼容发信网关（仅对 hw_ 前缀令牌生效，pei.ee 等 re_ 令牌仍走官方 Resend）
 
 [build]
 command = "pnpm --prefix ../mail-vue install && pnpm --prefix ../mail-vue run build"

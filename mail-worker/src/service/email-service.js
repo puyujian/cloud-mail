@@ -654,8 +654,8 @@ const emailService = {
 		let result;
 		try {
 			result = separate
-				? await this.sendBatchByResend(resendToken, sendParams)
-				: await this.sendByResend(resendToken, sendParams);
+				? await this.sendBatchByResend(c, resendToken, sendParams)
+				: await this.sendByResend(c, resendToken, sendParams);
 		} catch (error) {
 			if (!separate) throw error;
 			yield { error: { message: error.message } };
@@ -737,9 +737,46 @@ const emailService = {
 		return emailResult;
 	},
 
+	getCustomResendBaseUrl(c, resendToken) {
+		const baseUrl = typeof c?.env?.custom_resend_url === 'string'
+			? c.env.custom_resend_url.trim().replace(/\/+$/, '')
+			: '';
+		if (!baseUrl) return '';
+		if (typeof resendToken === 'string' && resendToken.startsWith('hw_')) {
+			return baseUrl;
+		}
+		return '';
+	},
+
+	async postCustomResend(baseUrl, path, resendToken, payload) {
+		const resp = await fetch(`${baseUrl}${path}`, {
+			method: 'POST',
+			headers: {
+				'Authorization': `Bearer ${resendToken}`,
+				'Content-Type': 'application/json'
+			},
+			body: JSON.stringify(payload)
+		});
+		const bodyText = await resp.text();
+		let body = null;
+		try {
+			body = bodyText ? JSON.parse(bodyText) : null;
+		} catch {
+			body = null;
+		}
+		if (!resp.ok) {
+			return {
+				data: null,
+				error: {
+					message: body?.message || `Custom mail gateway HTTP ${resp.status}`
+				}
+			};
+		}
+		return { data: body, error: null };
+	},
+
 	// 附件已在 Resend 处理器中校验，批量接口为每位收件人构造独立邮件。
-	async sendBatchByResend(resendToken, params) {
-		const resend = new Resend(resendToken);
+	async sendBatchByResend(c, resendToken, params) {
 		const sendForm = {
 			from: `${params.name} <${params.accountEmail}>`,
 			subject: params.subject,
@@ -752,12 +789,18 @@ const emailService = {
 				'references': params.messageId
 			};
 		}
-		return resend.batch.send(params.receiveEmail.map(address => ({
+		const batchPayload = params.receiveEmail.map(address => ({
 			...sendForm,
 			to: [address],
 			...(params.ccEmail.length > 0 ? { cc: params.ccEmail } : {}),
 			...(params.bccEmail.length > 0 ? { bcc: params.bccEmail } : {})
-		})), { batchValidation: 'strict' });
+		}));
+		const customBaseUrl = this.getCustomResendBaseUrl(c, resendToken);
+		if (customBaseUrl) {
+			return await this.postCustomResend(customBaseUrl, '/emails/batch', resendToken, batchPayload);
+		}
+		const resend = new Resend(resendToken);
+		return resend.batch.send(batchPayload, { batchValidation: 'strict' });
 	},
 
 	async sendByCloudflareEmail(c, params) {
@@ -804,9 +847,7 @@ const emailService = {
 		};
 	},
 
-	async sendByResend(resendToken, params) {
-		const resend = new Resend(resendToken);
-
+	async sendByResend(c, resendToken, params) {
 		const sendForm = {
 			from: `${params.name} <${params.accountEmail}>`,
 			to: [...params.receiveEmail],
@@ -831,6 +872,12 @@ const emailService = {
 			};
 		}
 
+		const customBaseUrl = this.getCustomResendBaseUrl(c, resendToken);
+		if (customBaseUrl) {
+			return await this.postCustomResend(customBaseUrl, '/emails', resendToken, sendForm);
+		}
+
+		const resend = new Resend(resendToken);
 		return await resend.emails.send(sendForm);
 	},
 
